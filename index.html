@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Med Refill Tracker</title>
+  <meta name="theme-color" content="#0f172a">
+  <meta name="description" content="App para controlar medicações, calcular término e lembrar do refill.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <style>
+    :root {
+      --bg:#0b1220; --card:#111827; --muted:#94a3b8; --text:#e5e7eb; --accent:#38bdf8;
+      --accent2:#22c55e; --warn:#f59e0b; --danger:#ef4444; --border:#243047;
+    }
+    * { box-sizing:border-box; }
+    body {
+      margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
+      background:linear-gradient(180deg,#0b1220 0%, #0f172a 100%); color:var(--text);
+      min-height:100vh;
+    }
+    .wrap { max-width:780px; margin:0 auto; padding:18px; }
+    .hero { margin-bottom:16px; }
+    h1 { margin:0 0 8px; font-size:1.8rem; }
+    p { color:var(--muted); line-height:1.45; }
+    .card {
+      background:rgba(17,24,39,.95); border:1px solid var(--border); border-radius:18px;
+      padding:16px; box-shadow:0 10px 30px rgba(0,0,0,.25); margin-bottom:14px;
+    }
+    .grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+    .grid-1 { display:grid; grid-template-columns:1fr; gap:12px; }
+    @media (max-width:700px){ .grid { grid-template-columns:1fr; } }
+    label { display:block; font-weight:600; margin-bottom:6px; }
+    input, select, button, textarea {
+      width:100%; border:1px solid #334155; background:#0b1220; color:var(--text);
+      border-radius:12px; padding:12px; font-size:16px;
+    }
+    button { cursor:pointer; background:#172554; border-color:#1d4ed8; }
+    button.secondary { background:#0b1220; border-color:#334155; }
+    button.success { background:#052e16; border-color:#16a34a; }
+    button.warn { background:#3b2606; border-color:#d97706; }
+    .btns { display:flex; gap:10px; flex-wrap:wrap; }
+    .btns > * { flex:1 1 180px; }
+    .pill { display:inline-block; padding:6px 10px; border-radius:999px; font-size:.9rem; margin-right:6px; }
+    .ok { background:rgba(34,197,94,.12); color:#86efac; border:1px solid rgba(34,197,94,.4); }
+    .attention { background:rgba(245,158,11,.12); color:#fcd34d; border:1px solid rgba(245,158,11,.4); }
+    .late { background:rgba(239,68,68,.12); color:#fca5a5; border:1px solid rgba(239,68,68,.4); }
+    .result strong { color:white; }
+    .muted { color:var(--muted); }
+    .list { display:grid; gap:10px; }
+    .saved-item {
+      border:1px solid var(--border); border-radius:14px; padding:12px; background:#0b1220;
+      display:flex; justify-content:space-between; gap:10px; align-items:center; flex-wrap:wrap;
+    }
+    .saved-item h3 { margin:0 0 4px; font-size:1rem; }
+    .saved-item small { color:var(--muted); }
+    .top-note { font-size:.95rem; color:#cbd5e1; }
+    .install-tip { font-size:.93rem; }
+    .hr { height:1px; background:var(--border); margin:14px 0; }
+    .footer { color:var(--muted); font-size:.9rem; text-align:center; padding:10px 0 26px; }
+    .inline { display:flex; gap:10px; align-items:center; }
+    .inline input[type="checkbox"] { width:auto; transform:scale(1.2); }
+    .danger-link { color:#fca5a5; text-decoration:none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hero">
+      <h1>Med Refill Tracker</h1>
+      <p>Controle sua medicação, descubra a data em que ela acaba e gere um lembrete para pedir o refill <strong>10 dias antes</strong>.</p>
+      <p class="top-note">Você pode salvar o perfil da medicação e, no próximo refill, preencher apenas a nova data de início.</p>
+    </div>
+
+    <div class="card">
+      <div class="grid">
+        <div>
+          <label for="savedMeds">Usar medicação já salva</label>
+          <select id="savedMeds">
+            <option value="">Selecione uma medicação salva...</option>
+          </select>
+        </div>
+        <div class="inline" style="padding-top:30px;">
+          <input type="checkbox" id="askAutofill" checked>
+          <label for="askAutofill" style="margin:0; font-weight:500;">Perguntar se quero preencher automaticamente</label>
+        </div>
+      </div>
+      <div class="btns" style="margin-top:12px;">
+        <button type="button" id="btnLoadSaved" class="secondary">Preencher medicação salva</button>
+        <button type="button" id="btnClear" class="secondary">Limpar formulário</button>
+      </div>
+    </div>
+
+    <form class="card" id="medForm">
+      <div class="grid">
+        <div>
+          <label for="startDate">Data que recebeu/iniciou a medicação</label>
+          <input id="startDate" type="date" required>
+        </div>
+        <div>
+          <label for="medName">Nome da medicação</label>
+          <input id="medName" type="text" placeholder="Ex: Sertralina" required>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div>
+          <label for="dosage">Dosagem</label>
+          <input id="dosage" type="text" placeholder="Ex: 50 mg" required>
+        </div>
+        <div>
+          <label for="qtyPerDay">Quantidade por dia</label>
+          <select id="qtyPerDay" required>
+            <option value="0.5">Meio tablet por dia</option>
+            <option value="1" selected>1 tablet por dia</option>
+            <option value="2">2 tablets por dia</option>
+            <option value="3">3 tablets por dia</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div>
+          <label for="bottleCount">Quantos vêm no bottle?</label>
+          <input id="bottleCount" type="number" min="1" step="1" placeholder="Ex: 30" required>
+        </div>
+        <div>
+          <label for="notes">Observação opcional</label>
+          <input id="notes" type="text" placeholder="Ex: tomar à noite com água">
+        </div>
+      </div>
+
+      <div class="btns" style="margin-top:14px;">
+        <button type="submit">Calcular</button>
+        <button type="button" id="btnSaveProfile" class="success">Salvar perfil da medicação</button>
+        <button type="button" id="btnExportCalendar" class="warn">Baixar lembrete de refill (.ics)</button>
+      </div>
+    </form>
+
+    <div class="card result" id="resultCard" hidden>
+      <h2 style="margin-top:0;">Resultado</h2>
+      <div id="statusBadge"></div>
+      <p><strong>Medicação:</strong> <span id="rMed"></span></p>
+      <p><strong>Duração estimada:</strong> <span id="rDuration"></span> dias</p>
+      <p><strong>Data em que acaba:</strong> <span id="rOut"></span></p>
+      <p><strong>Solicitar refill em:</strong> <span id="rRefill"></span></p>
+      <p class="muted" id="rHint"></p>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-top:0;">Medicações salvas</h2>
+      <div id="savedList" class="list"></div>
+      <div class="hr"></div>
+      <div class="btns">
+        <button type="button" id="btnExportProfiles" class="secondary">Exportar arquivo das medicações (.json)</button>
+        <label style="display:block;">
+          <span style="display:block; margin-bottom:8px; font-weight:600;">Importar arquivo das medicações (.json)</span>
+          <input id="importProfiles" type="file" accept="application/json">
+        </label>
+      </div>
+    </div>
+
+    <div class="card install-tip">
+      <h2 style="margin-top:0;">Como colocar na tela inicial do celular</h2>
+      <p><strong>iPhone (Safari):</strong> abra o app no Safari, toque em <strong>Compartilhar</strong> e depois em <strong>Adicionar à Tela de Início</strong>.</p>
+      <p><strong>Android (Chrome):</strong> abra o app no Chrome, toque no menu e escolha <strong>Adicionar à tela inicial</strong> ou <strong>Instalar app</strong>.</p>
+      <p>Para os lembretes funcionarem mesmo fora do app, use o botão <strong>Baixar lembrete de refill (.ics)</strong> e adicione o evento ao seu calendário.</p>
+    </div>
+
+    <div class="footer">App local em HTML + JavaScript. Seus dados ficam no navegador e podem ser exportados em arquivo JSON.</div>
+  </div>
+
+<script>
+const STORAGE_KEY = 'med_refill_profiles_v1';
+let lastCalculation = null;
+
+function byId(id){ return document.getElementById(id); }
+function fmtDate(date){ return new Date(date + 'T12:00:00').toLocaleDateString('en-US', {year:'numeric', month:'long', day:'numeric'}); }
+function parseISO(dateStr){ return new Date(dateStr + 'T12:00:00'); }
+function addDays(date, days){ const d = new Date(date); d.setDate(d.getDate() + days); return d; }
+function toISO(date){ return date.toISOString().slice(0,10); }
+function daysBetween(a,b){ return Math.ceil((b - a)/(1000*60*60*24)); }
+function safeFileName(name){ return name.toLowerCase().replace(/[^a-z0-9]+/gi,'-').replace(/^-|-$/g,''); }
+
+function getProfiles(){
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }
+  catch { return []; }
+}
+function setProfiles(profiles){ localStorage.setItem(STORAGE_KEY, JSON.stringify(profiles)); refreshSavedUI(); }
+
+function calcMedication(data){
+  const start = parseISO(data.startDate);
+  const duration = Math.floor(Number(data.bottleCount) / Number(data.qtyPerDay));
+  const outDate = addDays(start, Math.max(duration - 1, 0));
+  const refillDate = addDays(outDate, -10);
+  const today = new Date(); today.setHours(12,0,0,0);
+  const diff = daysBetween(today, refillDate);
+  return { ...data, duration, outDate: toISO(outDate), refillDate: toISO(refillDate), daysUntilRefill: diff };
+}
+
+function renderResult(result){
+  lastCalculation = result;
+  byId('resultCard').hidden = false;
+  byId('rMed').textContent = `${result.medName} — ${result.dosage}`;
+  byId('rDuration').textContent = result.duration;
+  byId('rOut').textContent = fmtDate(result.outDate);
+  byId('rRefill').textContent = fmtDate(result.refillDate);
+
+  let badge = '';
+  let hint = '';
+  if (result.daysUntilRefill > 10) {
+    badge = '<span class="pill ok">Tudo certo</span>';
+    hint = `Ainda faltam ${result.daysUntilRefill} dias para a data ideal de pedir o refill.`;
+  } else if (result.daysUntilRefill >= 0) {
+    badge = '<span class="pill attention">Atenção</span>';
+    hint = `Faltam ${result.daysUntilRefill} dias para pedir o refill.`;
+  } else {
+    badge = '<span class="pill late">Refill atrasado</span>';
+    hint = `A data ideal para pedir o refill passou há ${Math.abs(result.daysUntilRefill)} dias.`;
+  }
+  byId('statusBadge').innerHTML = badge;
+  byId('rHint').textContent = hint;
+}
+
+function getFormData(){
+  return {
+    startDate: byId('startDate').value,
+    medName: byId('medName').value.trim(),
+    dosage: byId('dosage').value.trim(),
+    qtyPerDay: Number(byId('qtyPerDay').value),
+    bottleCount: Number(byId('bottleCount').value),
+    notes: byId('notes').value.trim()
+  };
+}
+
+function setFormData(data, keepDate=false){
+  if (!keepDate) byId('startDate').value = data.startDate || '';
+  byId('medName').value = data.medName || '';
+  byId('dosage').value = data.dosage || '';
+  byId('qtyPerDay').value = String(data.qtyPerDay || 1);
+  byId('bottleCount').value = data.bottleCount || '';
+  byId('notes').value = data.notes || '';
+}
+
+function clearForm(){
+  byId('medForm').reset();
+  byId('qtyPerDay').value = '1';
+  byId('resultCard').hidden = true;
+  lastCalculation = null;
+}
+
+function profileKey(data){
+  return `${data.medName.toLowerCase()}|${data.dosage.toLowerCase()}|${data.qtyPerDay}|${data.bottleCount}`;
+}
+
+function saveProfile(fromButton=false){
+  const data = getFormData();
+  if (!data.medName || !data.dosage || !data.qtyPerDay || !data.bottleCount) {
+    alert('Preencha pelo menos nome, dosagem, quantidade por dia e quantidade no bottle.');
+    return;
+  }
+  const profiles = getProfiles();
+  const key = profileKey(data);
+  const existingIndex = profiles.findIndex(p => profileKey(p) === key || p.medName.toLowerCase() === data.medName.toLowerCase());
+  const profile = {
+    medName: data.medName,
+    dosage: data.dosage,
+    qtyPerDay: data.qtyPerDay,
+    bottleCount: data.bottleCount,
+    notes: data.notes || '',
+    updatedAt: new Date().toISOString()
+  };
+  if (existingIndex >= 0) profiles[existingIndex] = {...profiles[existingIndex], ...profile};
+  else profiles.push(profile);
+  setProfiles(profiles);
+  if (fromButton) alert('Perfil da medicação salvo. No próximo refill você poderá preencher só a data.');
+}
+
+function loadSelectedProfile(){
+  const val = byId('savedMeds').value;
+  if (!val) return alert('Selecione uma medicação salva.');
+  const profiles = getProfiles();
+  const selected = profiles.find((_, idx) => String(idx) === val);
+  if (!selected) return;
+
+  let shouldAutofill = true;
+  if (byId('askAutofill').checked) {
+    shouldAutofill = confirm(`Quer preencher automaticamente essa medicação?\n\n${selected.medName} — ${selected.dosage}`);
+  }
+  if (shouldAutofill) {
+    const currentDate = byId('startDate').value;
+    setFormData(selected, true);
+    byId('startDate').value = currentDate;
+    byId('startDate').focus();
+  }
+}
+
+function refreshSavedUI(){
+  const profiles = getProfiles();
+  const select = byId('savedMeds');
+  const list = byId('savedList');
+  select.innerHTML = '<option value="">Selecione uma medicação salva...</option>';
+  list.innerHTML = '';
+
+  if (!profiles.length) {
+    list.innerHTML = '<p class="muted">Nenhuma medicação salva ainda.</p>';
+    return;
+  }
+
+  profiles.forEach((p, idx) => {
+    const opt = document.createElement('option');
+    opt.value = String(idx);
+    opt.textContent = `${p.medName} — ${p.dosage}`;
+    select.appendChild(opt);
+
+    const div = document.createElement('div');
+    div.className = 'saved-item';
+    div.innerHTML = `
+      <div>
+        <h3>${p.medName} — ${p.dosage}</h3>
+        <small>${p.qtyPerDay} por dia • bottle com ${p.bottleCount}${p.notes ? ' • ' + p.notes : ''}</small>
+      </div>
+      <div class="btns" style="margin:0; width:auto;">
+        <button type="button" class="secondary" data-load="${idx}" style="width:auto; padding:10px 14px;">Usar</button>
+        <button type="button" class="secondary" data-delete="${idx}" style="width:auto; padding:10px 14px;">Excluir</button>
+      </div>`;
+    list.appendChild(div);
+  });
+
+  list.querySelectorAll('[data-load]').forEach(btn => btn.addEventListener('click', () => {
+    select.value = btn.dataset.load;
+    loadSelectedProfile();
+  }));
+  list.querySelectorAll('[data-delete]').forEach(btn => btn.addEventListener('click', () => {
+    const idx = Number(btn.dataset.delete);
+    const profiles = getProfiles();
+    const [removed] = profiles.splice(idx, 1);
+    setProfiles(profiles);
+    alert(`${removed.medName} removida.`);
+  }));
+}
+
+function download(filename, content, type){
+  const blob = new Blob([content], {type});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename; a.click();
+  setTimeout(()=>URL.revokeObjectURL(url), 500);
+}
+
+function exportProfiles(){
+  const payload = JSON.stringify({ exportedAt: new Date().toISOString(), profiles: getProfiles() }, null, 2);
+  download('medicacoes-salvas.json', payload, 'application/json');
+}
+
+function importProfiles(file){
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(reader.result);
+      const incoming = Array.isArray(parsed) ? parsed : parsed.profiles;
+      if (!Array.isArray(incoming)) throw new Error('Formato inválido');
+      const merged = [...getProfiles()];
+      incoming.forEach(item => {
+        const idx = merged.findIndex(p => profileKey(p) === profileKey(item) || p.medName.toLowerCase() === String(item.medName || '').toLowerCase());
+        if (idx >= 0) merged[idx] = {...merged[idx], ...item};
+        else merged.push(item);
+      });
+      setProfiles(merged);
+      alert('Arquivo importado com sucesso.');
+    } catch (e) {
+      alert('Não foi possível importar o arquivo JSON.');
+    }
+  };
+  reader.readAsText(file);
+}
+
+function buildICS(result){
+  if (!result) return null;
+  const stamp = new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z/,'Z');
+  const start = result.refillDate.replace(/-/g,'');
+  const endDate = addDays(parseISO(result.refillDate), 1).toISOString().slice(0,10).replace(/-/g,'');
+  const summary = `Solicitar refill: ${result.medName} ${result.dosage}`;
+  const desc = `Sua medicação ${result.medName} (${result.dosage}) deve acabar em ${fmtDate(result.outDate)}. Solicite o refill 10 dias antes.`;
+  return [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//OpenAI//Med Refill Tracker//PT-BR',
+    'BEGIN:VEVENT',
+    `UID:${safeFileName(result.medName)}-${result.refillDate}@medrefilltracker`,
+    `DTSTAMP:${stamp}`,
+    `DTSTART;VALUE=DATE:${start}`,
+    `DTEND;VALUE=DATE:${endDate}`,
+    `SUMMARY:${summary}`,
+    `DESCRIPTION:${desc.replace(/\n/g,' ')}`,
+    'END:VEVENT',
+    'END:VCALENDAR'
+  ].join('\r\n');
+}
+
+byId('medForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const data = getFormData();
+  if (!data.startDate || !data.medName || !data.dosage || !data.qtyPerDay || !data.bottleCount) {
+    alert('Preencha todos os campos obrigatórios.');
+    return;
+  }
+  const result = calcMedication(data);
+  renderResult(result);
+});
+
+byId('btnSaveProfile').addEventListener('click', () => saveProfile(true));
+byId('btnLoadSaved').addEventListener('click', loadSelectedProfile);
+byId('btnClear').addEventListener('click', clearForm);
+byId('btnExportProfiles').addEventListener('click', exportProfiles);
+byId('importProfiles').addEventListener('change', (e) => { if (e.target.files[0]) importProfiles(e.target.files[0]); });
+byId('btnExportCalendar').addEventListener('click', () => {
+  if (!lastCalculation) {
+    const data = getFormData();
+    if (!data.startDate || !data.medName || !data.dosage || !data.qtyPerDay || !data.bottleCount) {
+      alert('Calcule primeiro para gerar o lembrete do refill.');
+      return;
+    }
+    renderResult(calcMedication(data));
+  }
+  const ics = buildICS(lastCalculation);
+  download(`refill-${safeFileName(lastCalculation.medName)}-${lastCalculation.refillDate}.ics`, ics, 'text/calendar');
+});
+
+refreshSavedUI();
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./service-worker.js').catch(()=>{}));
+}
+</script>
+</body>
+</html>
